@@ -1,0 +1,53 @@
+# Backend - Laravel
+backend/node_modules/
+backend/vendor/
+backend/.env
+backend/.env.backup
+backend/.env.production
+backend/.env.local
+backend/.DS_Store
+backend/*.log
+backend/storage/logs/*.log
+backend/storage/pail/
+backend/storage/*.key
+backend/public/build/
+backend/public/hot
+backend/public/storage
+backend/bootstrap/cache/*.php
+backend/.phpunit.result.cache
+backend/.phpactor.json
+backend/_ide_helper.php
+backend/Homestead.json
+backend/Homestead.yaml
+backend/Thumbs.db
+backend/.vscode/
+backend/.idea/
+backend/.cursor/
+backend/.zed/
+backend/.nova/
+backend/auth.json
+backend/.codex/
+
+# Frontend
+frontend/node_modules/
+frontend/.DS_Store
+frontend/dist/
+frontend/build/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDEs
+.vscode/
+.idea/
+.cursor/
+.zed/
+.nova/
+
+# Environment
+.env.local
+.env.*.local
+
+# Logs
+*.log

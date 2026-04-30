@@ -1,0 +1,233 @@
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Products</h2>
+        <button class="btn btn-primary btn-small" id="addProductBtn">+ Add Product</button>
+    </div>
+    <div class="card-body">
+        <div class="mb-2">
+            <input type="text" id="searchInput" placeholder="Search products..." style="width: 100%; padding: 0.75rem; border: 1px solid #bdc3c7; border-radius: 8px;">
+        </div>
+        <div class="table-container" id="productsTable">
+            <div class="loading"><div class="spinner"></div></div>
+        </div>
+    </div>
+</div>
+
+<script>
+let productsPage = 1;
+const searchDebounce = debounce(searchProducts, 500);
+
+async function initProductsPage() {
+    await loadProducts();
+
+    // Event listeners
+    document.getElementById('addProductBtn').addEventListener('click', showAddProductModal);
+    document.getElementById('searchInput').addEventListener('input', searchDebounce);
+}
+
+async function loadProducts(page = 1) {
+    productsPage = page;
+    const container = document.getElementById('productsTable');
+    showLoading(container);
+
+    try {
+        const response = await api.getProducts(page, 15);
+
+        if (response.data?.data?.length > 0) {
+            const html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Product Name</th>
+                            <th>SKU</th>
+                            <th>Price</th>
+                            <th>Stock</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${response.data.data.map(product => `
+                            <tr>
+                                <td><strong>${product.name}</strong></td>
+                                <td><code>${product.sku}</code></td>
+                                <td>${formatCurrency(product.price)}</td>
+                                <td>
+                                    <span class="status">
+                                        <span class="status-dot status-${product.stock_quantity < product.min_stock_level ? 'inactive' : 'active'}"></span>
+                                        ${product.stock_quantity}
+                                    </span>
+                                </td>
+                                <td>${product.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-danger">Inactive</span>'}</td>
+                                <td>
+                                    <button class="btn btn-small btn-primary" onclick="editProduct(${product.id})">Edit</button>
+                                    <button class="btn btn-small btn-danger" onclick="deleteProduct(${product.id})">Delete</button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+                <div class="mt-3">
+                    ${createPaginationControls(response.data.current_page, response.data.last_page, 'loadProducts')}
+                </div>
+            `;
+            container.innerHTML = html;
+        } else {
+            showEmptyState(container, 'No products found', '📦');
+        }
+    } catch (error) {
+        console.error('Error loading products:', error);
+        container.innerHTML = `<p class="text-center">Error: ${error.message}</p>`;
+    }
+}
+
+async function searchProducts() {
+    const query = document.getElementById('searchInput').value;
+    if (query.length === 0) {
+        loadProducts();
+        return;
+    }
+
+    const container = document.getElementById('productsTable');
+    showLoading(container);
+
+    try {
+        const response = await api.getProducts(1, 15, { search: query });
+
+        if (response.data?.data?.length > 0) {
+            const html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Product Name</th>
+                            <th>SKU</th>
+                            <th>Price</th>
+                            <th>Stock</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${response.data.data.map(product => `
+                            <tr>
+                                <td><strong>${product.name}</strong></td>
+                                <td>${product.sku}</td>
+                                <td>${formatCurrency(product.price)}</td>
+                                <td>${product.stock_quantity}</td>
+                                <td>
+                                    <button class="btn btn-small btn-primary" onclick="editProduct(${product.id})">Edit</button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+            container.innerHTML = html;
+        } else {
+            showEmptyState(container, 'No products match your search', '🔍');
+        }
+    } catch (error) {
+        console.error('Error searching products:', error);
+        container.innerHTML = `<p>Error: ${error.message}</p>`;
+    }
+}
+
+function showAddProductModal() {
+    const content = `
+        <form id="productForm">
+            ${createFormInput('name', 'Product Name', 'text', '', true)}
+            ${createFormInput('sku', 'SKU', 'text', '', true)}
+            ${createFormInput('price', 'Price', 'number', '', true, { min: 0 })}
+            ${createFormInput('stock_quantity', 'Stock Quantity', 'number', '0', true, { min: 0 })}
+            ${createFormInput('min_stock_level', 'Min Stock Level', 'number', '10', true, { min: 0 })}
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="is_active" name="is_active" checked>
+                    Active
+                </label>
+            </div>
+        </form>
+    `;
+
+    const footer = `
+        <button class="btn btn-secondary" onclick="hideModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveProduct()">Save Product</button>
+    `;
+
+    showModal('Add Product', content, footer);
+}
+
+async function editProduct(id) {
+    try {
+        const response = await api.getProduct(id);
+        if (response.success) {
+            const product = response.data;
+            const content = `
+                <form id="productForm">
+                    ${createFormInput('name', 'Product Name', 'text', product.name, true)}
+                    ${createFormInput('sku', 'SKU', 'text', product.sku, true)}
+                    ${createFormInput('price', 'Price', 'number', product.price, true)}
+                    ${createFormInput('stock_quantity', 'Stock Quantity', 'number', product.stock_quantity, true)}
+                    ${createFormInput('min_stock_level', 'Min Stock Level', 'number', product.min_stock_level, true)}
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="is_active" name="is_active" ${product.is_active ? 'checked' : ''}>
+                            Active
+                        </label>
+                    </div>
+                </form>
+            `;
+
+            const footer = `
+                <button class="btn btn-secondary" onclick="hideModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveProduct(${id})">Update Product</button>
+            `;
+
+            showModal('Edit Product', content, footer);
+        }
+    } catch (error) {
+        showNotification('Error loading product: ' + error.message, 'error');
+    }
+}
+
+async function saveProduct(id = null) {
+    const form = document.getElementById('productForm');
+    const formData = new FormData(form);
+    const data = formDataToObject(formData);
+    data.is_active = document.getElementById('is_active').checked;
+
+    try {
+        let response;
+        if (id) {
+            response = await api.updateProduct(id, data);
+        } else {
+            response = await api.createProduct(data);
+        }
+
+        if (response.success) {
+            hideModal();
+            showNotification(id ? 'Product updated successfully' : 'Product created successfully', 'success');
+            loadProducts();
+        } else {
+            showNotification('Error: ' + response.message, 'error');
+        }
+    } catch (error) {
+        showNotification('Error: ' + error.message, 'error');
+    }
+}
+
+async function deleteProduct(id) {
+    if (confirm('Are you sure you want to delete this product?')) {
+        try {
+            const response = await api.deleteProduct(id);
+            if (response.success) {
+                showNotification('Product deleted successfully', 'success');
+                loadProducts();
+            } else {
+                showNotification('Error: ' + response.message, 'error');
+            }
+        } catch (error) {
+            showNotification('Error: ' + error.message, 'error');
+        }
+    }
+}
+</script>

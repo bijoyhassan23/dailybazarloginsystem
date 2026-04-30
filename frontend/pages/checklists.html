@@ -1,0 +1,161 @@
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Daily Checklists</h2>
+        <button class="btn btn-primary btn-small" id="addChecklistBtn">+ Create Checklist</button>
+    </div>
+    <div class="card-body" id="checklistsTable">
+        <div class="loading"><div class="spinner"></div></div>
+    </div>
+</div>
+
+<script>
+async function initChecklistsPage() {
+    await loadChecklists();
+    document.getElementById('addChecklistBtn').addEventListener('click', showAddChecklistModal);
+}
+
+async function loadChecklists(page = 1) {
+    const container = document.getElementById('checklistsTable');
+    showLoading(container);
+
+    try {
+        const response = await api.getChecklists(page);
+
+        if (response.data?.data?.length > 0) {
+            const html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Assigned To</th>
+                            <th>Status</th>
+                            <th>Items</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${response.data.data.map(checklist => `
+                            <tr>
+                                <td><strong>${formatDate(checklist.checklist_date)}</strong></td>
+                                <td>${checklist.user?.name || 'N/A'}</td>
+                                <td>${getStatusBadge(checklist.status)}</td>
+                                <td>${checklist.checklist_items?.length || 0} items</td>
+                                <td>
+                                    <button class="btn btn-small btn-primary" onclick="viewChecklist(${checklist.id})">View</button>
+                                    ${checklist.status === 'pending' ? `<button class="btn btn-small btn-success" onclick="completeChecklist(${checklist.id})">Complete</button>` : ''}
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+                <div class="mt-3">
+                    ${createPaginationControls(response.data.current_page, response.data.last_page, 'loadChecklists')}
+                </div>
+            `;
+            container.innerHTML = html;
+        } else {
+            showEmptyState(container, 'No checklists found', '✓');
+        }
+    } catch (error) {
+        console.error('Error loading checklists:', error);
+        container.innerHTML = `<p>Error: ${error.message}</p>`;
+    }
+}
+
+function showAddChecklistModal() {
+    const today = new Date().toISOString().split('T')[0];
+    const content = `
+        <form id="checklistForm">
+            ${createFormInput('checklist_date', 'Date', 'date', today, true)}
+            ${createFormInput('notes', 'Notes', 'textarea', '', false)}
+        </form>
+    `;
+
+    const footer = `
+        <button class="btn btn-secondary" onclick="hideModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveChecklist()">Create Checklist</button>
+    `;
+
+    showModal('Create Checklist', content, footer);
+}
+
+async function saveChecklist() {
+    const form = document.getElementById('checklistForm');
+    const data = formDataToObject(new FormData(form));
+
+    try {
+        const response = await api.createChecklist(data);
+        if (response.success) {
+            hideModal();
+            showNotification('Checklist created successfully', 'success');
+            loadChecklists();
+        } else {
+            showNotification('Error: ' + response.message, 'error');
+        }
+    } catch (error) {
+        showNotification('Error: ' + error.message, 'error');
+    }
+}
+
+async function viewChecklist(id) {
+    try {
+        const response = await api.getChecklist(id);
+        if (response.success) {
+            const checklist = response.data;
+            const content = `
+                <div>
+                    <p><strong>Date:</strong> ${formatDate(checklist.checklist_date)}</p>
+                    <p><strong>Status:</strong> ${getStatusBadge(checklist.status)}</p>
+                    <p><strong>Notes:</strong> ${checklist.notes || 'N/A'}</p>
+                    <hr>
+                    <h4>Items</h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>Required</th>
+                                <th>Actual</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${(checklist.checklist_items || []).map(item => `
+                                <tr>
+                                    <td>${item.product?.name || 'N/A'}</td>
+                                    <td>${item.required_quantity}</td>
+                                    <td>${item.actual_quantity || '-'}</td>
+                                    <td>${getStatusBadge(item.availability_status)}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            const footer = `
+                <button class="btn btn-secondary" onclick="hideModal()">Close</button>
+                ${checklist.status === 'pending' ? `<button class="btn btn-success" onclick="completeChecklist(${id})">Complete</button>` : ''}
+            `;
+
+            showModal('Checklist Details', content, footer);
+        }
+    } catch (error) {
+        showNotification('Error loading checklist: ' + error.message, 'error');
+    }
+}
+
+async function completeChecklist(id) {
+    try {
+        const response = await api.completeChecklist(id);
+        if (response.success) {
+            hideModal();
+            showNotification('Checklist completed successfully', 'success');
+            loadChecklists();
+        } else {
+            showNotification('Error: ' + response.message, 'error');
+        }
+    } catch (error) {
+        showNotification('Error: ' + error.message, 'error');
+    }
+}
+</script>

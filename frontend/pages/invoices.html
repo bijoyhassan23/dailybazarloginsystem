@@ -1,0 +1,192 @@
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Invoices</h2>
+        <div>
+            <select id="filterStatus" style="padding: 0.5rem; margin-right: 1rem; border: 1px solid #bdc3c7; border-radius: 8px;">
+                <option value="">All Statuses</option>
+                <option value="unpaid">Unpaid</option>
+                <option value="partial">Partially Paid</option>
+                <option value="paid">Paid</option>
+            </select>
+        </div>
+    </div>
+    <div class="card-body" id="invoicesTable">
+        <div class="loading"><div class="spinner"></div></div>
+    </div>
+</div>
+
+<script>
+let invoicesPage = 1;
+
+async function initInvoicesPage() {
+    await loadInvoices();
+    document.getElementById('filterStatus').addEventListener('change', loadInvoices);
+}
+
+async function loadInvoices(page = 1) {
+    invoicesPage = page;
+    const container = document.getElementById('invoicesTable');
+    showLoading(container);
+
+    const status = document.getElementById('filterStatus').value;
+    const filters = status ? { payment_status: status } : {};
+
+    try {
+        const response = await api.getInvoices(page, 15, filters);
+
+        if (response.data?.data?.length > 0) {
+            const html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Invoice #</th>
+                            <th>Date</th>
+                            <th>Customer</th>
+                            <th>Amount</th>
+                            <th>Paid</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${response.data.data.map(invoice => `
+                            <tr>
+                                <td><strong>${invoice.invoice_number}</strong></td>
+                                <td>${formatDate(invoice.created_at)}</td>
+                                <td>${invoice.user_id || 'N/A'}</td>
+                                <td>${formatCurrency(invoice.total_amount)}</td>
+                                <td>${formatCurrency(invoice.total_amount - (invoice.total_amount - parseFloat(invoice.payment_status === 'paid' ? invoice.total_amount : invoice.payment_status === 'partial' ? (invoice.total_amount * 0.5) : 0)))}</td>
+                                <td>${getStatusBadge(invoice.payment_status)}</td>
+                                <td>
+                                    <button class="btn btn-small btn-primary" onclick="viewInvoice(${invoice.id})">View</button>
+                                    ${invoice.invoice_status === 'draft' ? `<button class="btn btn-small btn-success" onclick="issueInvoice(${invoice.id})">Issue</button>` : ''}
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+                <div class="mt-3">
+                    ${createPaginationControls(response.data.current_page, response.data.last_page, 'loadInvoices')}
+                </div>
+            `;
+            container.innerHTML = html;
+        } else {
+            showEmptyState(container, 'No invoices found', '💳');
+        }
+    } catch (error) {
+        console.error('Error loading invoices:', error);
+        container.innerHTML = `<p>Error: ${error.message}</p>`;
+    }
+}
+
+async function viewInvoice(id) {
+    try {
+        const response = await api.getInvoice(id);
+        if (response.success) {
+            const invoice = response.data;
+            const content = `
+                <div>
+                    <p><strong>Invoice #:</strong> ${invoice.invoice_number}</p>
+                    <p><strong>Type:</strong> ${invoice.type}</p>
+                    <p><strong>Status:</strong> ${getStatusBadge(invoice.invoice_status)}</p>
+                    <p><strong>Payment Status:</strong> ${getStatusBadge(invoice.payment_status)}</p>
+                    <hr>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Description</th>
+                                <th>Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Subtotal</td>
+                                <td>${formatCurrency(invoice.subtotal)}</td>
+                            </tr>
+                            <tr>
+                                <td>Tax</td>
+                                <td>${formatCurrency(invoice.tax_amount)}</td>
+                            </tr>
+                            <tr>
+                                <td>Discount</td>
+                                <td>-${formatCurrency(invoice.discount_amount)}</td>
+                            </tr>
+                            <tr style="background-color: #f0f0f0; font-weight: bold;">
+                                <td>Total</td>
+                                <td>${formatCurrency(invoice.total_amount)}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            const footer = `
+                <button class="btn btn-secondary" onclick="hideModal()">Close</button>
+                ${invoice.payment_status !== 'paid' ? `<button class="btn btn-success" onclick="recordPayment(${id})">Record Payment</button>` : ''}
+            `;
+
+            showModal('Invoice Details', content, footer);
+        }
+    } catch (error) {
+        showNotification('Error loading invoice: ' + error.message, 'error');
+    }
+}
+
+async function issueInvoice(id) {
+    try {
+        const response = await api.issueInvoice(id);
+        if (response.success) {
+            showNotification('Invoice issued successfully', 'success');
+            loadInvoices();
+        } else {
+            showNotification('Error: ' + response.message, 'error');
+        }
+    } catch (error) {
+        showNotification('Error: ' + error.message, 'error');
+    }
+}
+
+function recordPayment(invoiceId) {
+    const content = `
+        <form id="paymentForm">
+            ${createFormInput('amount', 'Amount', 'number', '', true, { min: 0 })}
+            ${createFormInput('payment_method', 'Payment Method', 'select', '', true, {
+                choices: [
+                    { value: 'cash', label: 'Cash' },
+                    { value: 'card', label: 'Card' },
+                    { value: 'bank_transfer', label: 'Bank Transfer' },
+                    { value: 'cheque', label: 'Cheque' }
+                ]
+            })}
+            ${createFormInput('transaction_id', 'Transaction ID', 'text', '')}
+        </form>
+    `;
+
+    const footer = `
+        <button class="btn btn-secondary" onclick="hideModal()">Cancel</button>
+        <button class="btn btn-success" onclick="savePayment(${invoiceId})">Record Payment</button>
+    `;
+
+    showModal('Record Payment', content, footer);
+}
+
+async function savePayment(invoiceId) {
+    const form = document.getElementById('paymentForm');
+    const data = formDataToObject(new FormData(form));
+    data.invoice_id = invoiceId;
+    data.amount = parseFloat(data.amount);
+
+    try {
+        const response = await api.recordPayment(data);
+        if (response.success) {
+            hideModal();
+            showNotification('Payment recorded successfully', 'success');
+            loadInvoices();
+        } else {
+            showNotification('Error: ' + response.message, 'error');
+        }
+    } catch (error) {
+        showNotification('Error: ' + error.message, 'error');
+    }
+}
+</script>

@@ -1,0 +1,165 @@
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Reports & Analytics</h2>
+        <div>
+            <select id="periodSelect" style="padding: 0.5rem; border: 1px solid #bdc3c7; border-radius: 8px;">
+                <option value="month">This Month</option>
+                <option value="quarter">This Quarter</option>
+                <option value="year">This Year</option>
+            </select>
+        </div>
+    </div>
+    <div class="card-body">
+        <div id="reportsContent">
+            <div class="loading"><div class="spinner"></div></div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function initReportsPage() {
+    await loadReports();
+    document.getElementById('periodSelect').addEventListener('change', loadReports);
+}
+
+async function loadReports() {
+    const period = document.getElementById('periodSelect').value;
+    const container = document.getElementById('reportsContent');
+    showLoading(container);
+
+    try {
+        const [sales, stock, delivery, activity, financial] = await Promise.all([
+            api.getSalesReport(period),
+            api.getStockReport(period),
+            api.getDeliveryPerformanceReport(period),
+            api.getUserActivityReport(period),
+            api.getFinancialReport(period)
+        ]);
+
+        const html = `
+            <div class="grid grid-2 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Sales Report</h3>
+                    </div>
+                    <div class="card-body">
+                        <table>
+                            <tr>
+                                <td><strong>Total Sales:</strong></td>
+                                <td>${formatCurrency(sales.data?.total_sales || 0)}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Orders:</strong></td>
+                                <td>${sales.data?.total_orders || 0}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Avg Order Value:</strong></td>
+                                <td>${formatCurrency(sales.data?.average_order_value || 0)}</td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Stock Report</h3>
+                    </div>
+                    <div class="card-body">
+                        <table>
+                            <tr>
+                                <td><strong>Total Products:</strong></td>
+                                <td>${stock.data?.total_products || 0}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Low Stock Items:</strong></td>
+                                <td><span class="badge badge-warning">${stock.data?.low_stock_count || 0}</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Out of Stock:</strong></td>
+                                <td><span class="badge badge-danger">${stock.data?.out_of_stock_count || 0}</span></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-2 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Delivery Performance</h3>
+                    </div>
+                    <div class="card-body">
+                        <table>
+                            <tr>
+                                <td><strong>Completed:</strong></td>
+                                <td>${delivery.data?.completed_deliveries || 0}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Pending:</strong></td>
+                                <td><span class="badge badge-warning">${delivery.data?.pending_deliveries || 0}</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>On-time Rate:</strong></td>
+                                <td>${delivery.data?.ontime_delivery_rate || 0}%</td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Financial Summary</h3>
+                    </div>
+                    <div class="card-body">
+                        <table>
+                            <tr>
+                                <td><strong>Total Revenue:</strong></td>
+                                <td>${formatCurrency(financial.data?.total_revenue || 0)}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Paid Invoices:</strong></td>
+                                <td>${formatCurrency(financial.data?.paid_amount || 0)}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Outstanding:</strong></td>
+                                <td><span class="badge badge-danger">${formatCurrency(financial.data?.outstanding_amount || 0)}</span></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">User Activity</h3>
+                </div>
+                <div class="card-body">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Actions</th>
+                                <th>Last Activity</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${(activity.data?.users || []).map(user => `
+                                <tr>
+                                    <td><strong>${user.name}</strong></td>
+                                    <td>${user.action_count || 0}</td>
+                                    <td>${user.last_activity ? formatDateTime(user.last_activity) : 'N/A'}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+
+        container.innerHTML = html;
+    } catch (error) {
+        console.error('Error loading reports:', error);
+        container.innerHTML = `<p>Error: ${error.message}</p>`;
+    }
+}
+</script>

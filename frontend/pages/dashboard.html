@@ -1,0 +1,149 @@
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Dashboard Overview</h2>
+    </div>
+    <div class="card-body">
+        <div class="grid grid-4" id="statsGrid">
+            <div class="loading"><div class="spinner"></div></div>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Recent Products</h3>
+        </div>
+        <div class="card-body" id="recentProducts">
+            <div class="loading"><div class="spinner"></div></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Recent Invoices</h3>
+        </div>
+        <div class="card-body" id="recentInvoices">
+            <div class="loading"><div class="spinner"></div></div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function initDashboardPage() {
+    await loadDashboardStats();
+    await loadRecentProducts();
+    await loadRecentInvoices();
+}
+
+async function loadDashboardStats() {
+    const statsGrid = document.getElementById('statsGrid');
+    
+    try {
+        const [productRes, userRes, invoiceRes, deliveryRes] = await Promise.all([
+            api.getProducts(1, 1),
+            api.getUsers(1),
+            api.getInvoices(1, 1),
+            api.getDeliveries(1, 1)
+        ]);
+
+        const stats = [
+            { label: 'Total Products', value: productRes.data?.total || 0, icon: '📦' },
+            { label: 'Total Users', value: userRes.data?.total || 0, icon: '👥' },
+            { label: 'Total Invoices', value: invoiceRes.data?.total || 0, icon: '💳' },
+            { label: 'Total Deliveries', value: deliveryRes.data?.total || 0, icon: '🚚' }
+        ];
+
+        statsGrid.innerHTML = stats.map(stat => `
+            <div class="card">
+                <div class="text-center">
+                    <div style="font-size: 2rem; margin-bottom: 0.5rem;">${stat.icon}</div>
+                    <h4 style="margin: 0; font-size: 1.5rem;">${formatNumber(stat.value)}</h4>
+                    <p style="margin: 0; color: #666;">${stat.label}</p>
+                </div>
+            </div>
+        `).join('');
+    } catch (error) {
+        console.error('Error loading stats:', error);
+        statsGrid.innerHTML = '<p class="text-center">Error loading statistics</p>';
+    }
+}
+
+async function loadRecentProducts() {
+    const container = document.getElementById('recentProducts');
+    
+    try {
+        const response = await api.getProducts(1, 5);
+
+        if (response.data?.data?.length > 0) {
+            const html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Price</th>
+                            <th>Stock</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${response.data.data.map(product => `
+                            <tr>
+                                <td><strong>${product.name}</strong></td>
+                                <td>${formatCurrency(product.price)}</td>
+                                <td>${product.stock_quantity}</td>
+                                <td>${product.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-danger">Inactive</span>'}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+            container.innerHTML = html;
+        } else {
+            showEmptyState(container, 'No products found', '📦');
+        }
+    } catch (error) {
+        console.error('Error loading products:', error);
+        container.innerHTML = '<p>Error loading products</p>';
+    }
+}
+
+async function loadRecentInvoices() {
+    const container = document.getElementById('recentInvoices');
+    
+    try {
+        const response = await api.getInvoices(1, 5);
+
+        if (response.data?.data?.length > 0) {
+            const html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Invoice</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                            <th>Payment</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${response.data.data.map(invoice => `
+                            <tr>
+                                <td><strong>${invoice.invoice_number}</strong></td>
+                                <td>${formatCurrency(invoice.total_amount)}</td>
+                                <td>${getStatusBadge(invoice.invoice_status)}</td>
+                                <td>${getStatusBadge(invoice.payment_status)}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+            container.innerHTML = html;
+        } else {
+            showEmptyState(container, 'No invoices found', '💳');
+        }
+    } catch (error) {
+        console.error('Error loading invoices:', error);
+        container.innerHTML = '<p>Error loading invoices</p>';
+    }
+}
+</script>
